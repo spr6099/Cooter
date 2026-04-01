@@ -9,7 +9,6 @@ import jwt from "jsonwebtoken";
 
 export const login = async (req, res) => {
   try {
-    
     const { email, password, deviceId } = req.body;
     if (!deviceId)
       return res.status(400).json({ message: "Device ID Required" });
@@ -49,8 +48,8 @@ export const login = async (req, res) => {
 
     res.cookie("refreshToken", refreshToken, {
       httpOnly: true,
-      secure: false,
-      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      sameSite: process.env.NODE_ENV === "production" ? "None" : "lax",
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
@@ -116,8 +115,8 @@ export const logout = async (req, res) => {
     // ✅ clear cookie
     res.clearCookie("refreshToken", {
       httpOnly: true,
-      sameSite: "lax",
-      secure: false,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: process.env.NODE_ENV === "production" ? "None" : "lax",
     });
 
     res.status(200).json({ message: "logged out from this device" });
