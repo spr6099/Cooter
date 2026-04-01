@@ -2,7 +2,7 @@ import jwt from "jsonwebtoken";
 
 export const generateAccessToken = (userId) => {
   return jwt.sign({ userId }, process.env.ACCESS_SECRET_KEY, {
-    expiresIn: "1m",
+    expiresIn: "1d",
   });
 };
 
