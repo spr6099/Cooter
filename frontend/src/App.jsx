@@ -15,6 +15,8 @@ import MainLayout from "./layout/MainLayout";
 import Dashboard from "./pages/Dashboard";
 import Report from "./pages/Report";
 import Invoice from "./pages/Invoice";
+import ForgotPassword from "./pages/ForgotPassword";
+// import ResetPassword from "./pages/ResetPassword";
 
 const App = () => {
   return (
@@ -29,6 +31,10 @@ const App = () => {
       >
         <Route path="/" element={<Login />} />
         <Route path="/login" element={<Login />} />
+
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        {/* <Route path="/reset-password" element={<ResetPassword />} /> */}
+        {/*  <Route path="/reset-pin" element={<ResetPin />} /> */}
       </Route>
 
       {/* 🔐 Protected Routes */}
@@ -39,8 +45,8 @@ const App = () => {
           </ProtectedRoute>
         }
       >
-        <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/password_change" element={<PasswordChange />} />
+        <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/events" element={<AllEvents />} />
         <Route path="/event_images" element={<Event_Images />} />
         <Route path="/create" element={<CreateEvent />} />
@@ -53,23 +59,3 @@ const App = () => {
 };
 
 export default App;
-
-// const App = () => {
-//   return (
-//     <>
-//       <Navbar />
-//       <MenuBar />
-//       <Routes>
-//         <Route path="/" element={<Main />} />
-//         <Route path="/login" element={<Login />} />
-//         <Route path="/password_change" element={<PasswordChange />} />
-//         <Route path="/event_images" element={<Event_Images />} />
-//         <Route path="/create" element={<CreateEvent />} />
-//         <Route path="/events" element={<AllEvents />} />
-//         <Route path="/events/:id" element={<EventDetails />} />
-//       </Routes>
-//     </>
-//   );
-// };
-
-// export default App;

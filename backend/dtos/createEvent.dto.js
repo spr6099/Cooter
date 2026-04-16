@@ -1,4 +1,7 @@
 export const createEventDTO = (data) => {
+  if (!data.customer_name || !data.event_name) {
+  throw new Error("Required fields missing");
+}
   return {
     customer_name: data.customer_name?.trim(),
     event_name: data.event_name?.trim(),
@@ -14,14 +17,12 @@ export const createEventDTO = (data) => {
     work_description: data.work_description || "",
 
     payment: {
-      total: Number(data.payment?.total) || 0,
       advance: Number(data.payment?.advance) || 0,
-      balance: Number(data.payment?.balance) || 0,
-      status: data.payment?.status || "pending",
     },
 
     items: data.items || [],
-
+    catering: data.catering || [],
+    extraExpenses: data.extraExpenses || [],
     eventImages: data.images || data.eventImages || [],
     status: data.status || "pending",
   };

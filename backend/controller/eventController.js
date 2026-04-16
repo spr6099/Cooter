@@ -1,51 +1,68 @@
 import Event from "../models/eventModel.js";
 import { createEventDTO } from "../dtos/createEvent.dto.js";
 import mongoose from "mongoose";
+import applyCalculations from "../utils/applyCalculations.js";
+import { updateEventStatusByDate } from "../utils/updateEventStatusByDate.js";
 
-function calculatePayment(payment) {
-  const total = Number(payment.total);
-  const advance = Number(payment.advance);
+const safeParse = (data, fallback) => {
+  try {
+    if (!data) return fallback;
+    // If array (FormData multiple values)
+    if (Array.isArray(data)) {
+      const valid = data.find(
+        (item) => typeof item === "string" && item.trim().startsWith("["),
+      );
+      return valid ? JSON.parse(valid) : fallback;
+    }
 
-  if (isNaN(total) || isNaN(advance)) {
-    throw new Error("Invalid payment values");
+    if (typeof data === "string") {
+      return JSON.parse(data);
+    }
+
+    return fallback;
+  } catch {
+    return fallback;
   }
+};
 
-  return {
-    ...payment,
-    total,
-    advance,
-    balance: Math.max(total - advance, 0),
-    status: advance === 0 ? "pending" : advance < total ? "partial" : "paid",
-  };
-}
+// const sanitizeNumber = (val) => (isNaN(Number(val)) ? 0 : Number(val));
 
 export const createEvent = async (req, res) => {
   try {
-    let payment = {};
-    let items = [];
-    // 👉 Without nesting, everything becomes 500, which is wrong.
-    try {
-      payment = JSON.parse(req.body.payment || "{}");
-      items = JSON.parse(req.body.items || "[]");
-    } catch (error) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Invalid json format" });
-    }
+    const payment = safeParse(req.body.payment, {});
+    const items = safeParse(req.body.items, []);
+    const catering = safeParse(req.body.catering, []);
+    const extraExpenses = safeParse(req.body.extraExpenses, []);
 
-    if (req.body.payment) {
-      const total = Number(payment.total);
-      const advance = Number(payment.advance);
+    if (payment && typeof payment === "object") {
+      const advance = Number(payment.advance || 0);
 
-      if (isNaN(total) || isNaN(advance)) {
+      if (isNaN(advance)) {
         return res.status(400).json({
           success: false,
           message: "Invalid payment values",
         });
       }
     }
+    if (!req.body.customer_name || !req.body.event_name) {
+      return res.status(400).json({
+        success: false,
+        message: "Required fields missing",
+      });
+    }
 
-    const images = req.files?.map((file) => file.path) || []; // 🔥 path = URL
+    if (
+      req.body.items &&
+      typeof req.body.items === "string" &&
+      !req.body.items.trim().startsWith("[")
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Items must be a valid JSON array",
+      });
+    }
+
+    const eventImages = req.files?.map((file) => file.path) || []; // 🔥 path = URL
     // ✅ Prepare DTO input
     const dtoInput = {
       customer_name: req.body.customer_name,
@@ -61,24 +78,15 @@ export const createEvent = async (req, res) => {
 
       payment,
       items,
-      images,
+      catering,
+      extraExpenses,
+      eventImages,
       status: req.body.status,
     };
 
     // ✅ Transform using DTO
     const eventData = createEventDTO(dtoInput);
-
-    // ✅ Validation (basic)
-    if (!eventData.customer_name || !eventData.event_name) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Required fields missing" });
-    }
-
-    // ✅ Calculate payment
-
-    eventData.payment = calculatePayment(eventData.payment || {});
-    // ✅ Save to DB
+    // console.log("eventData", eventData);
     const event = await Event.create(eventData);
 
     res.status(201).json({
@@ -90,26 +98,218 @@ export const createEvent = async (req, res) => {
     if (error.name === "ValidationError") {
       return res.status(400).json({
         success: false,
-        message: error.message,
+        error: error.message,
       });
     }
 
     res.status(500).json({
       success: false,
-      message:
-        process.env.NODE_ENV === "development"
-          ? error.message
-          : "Something went wrong",
+      message: "Something went wrong",
+      error: process.env.NODE_ENV === "development" ? error.message : undefined,
+    });
+  }
+};
+
+export const updateEvent = async (req, res) => {
+  try {
+    const { id } = req.params;
+    // console.log("req.bodyyyy", req.body);
+    // ✅ Validate ObjectId
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid Event ID",
+      });
+    }
+
+    // 🔥 Get existing event
+    const existingEvent = await Event.findById(id);
+    const existingImages = existingEvent.eventImages || [];
+
+    if (!existingEvent) {
+      return res.status(404).json({
+        success: false,
+        message: "Event not found",
+      });
+    }
+
+    const payment = safeParse(req.body.payment, {});
+    const items = safeParse(req.body.items, []);
+    const extraExpenses = safeParse(req.body.extraExpenses, []);
+    const clientImages = safeParse(req.body.existingImages, existingImages);
+
+    // console.log("expenseParse", extraExpenses);
+    let catering;
+
+    if (Array.isArray(req.body.catering)) {
+      catering = safeParse(req.body.catering[req.body.catering.length - 1], []);
+    } else {
+      catering = safeParse(req.body.catering, []);
+    }
+
+    // console.log("catering", catering);
+    // ✅ Validate payment
+    if (payment && typeof payment === "object") {
+      const advance = Number(payment.advance || 0);
+
+      if (isNaN(advance)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid payment values",
+        });
+      }
+    }
+
+    // 🔥 New uploaded images (if any)
+    // const newImages = req.files?.map((file) => file.path) || [];
+    const newImages =
+      req.files
+        ?.filter((file) => file.mimetype.startsWith("image/"))
+        .map((file) => file.path) || [];
+    // ✅ Merge old + new images (optional logic)
+
+    const eventImages = [
+      ...clientImages, // images user kept
+      ...newImages, // newly uploaded
+    ];
+
+    // // ✅ Clean req.body (avoid empty overwrite)
+
+    const cleanedBody = {};
+    Object.keys(req.body).forEach((key) => {
+      const value = req.body[key];
+
+      if (
+        value !== "" &&
+        value !== "null" &&
+        value !== "undefined" &&
+        value !== null &&
+        value !== undefined
+      ) {
+        cleanedBody[key] = value;
+      }
+    });
+
+    // ✅ Prepare DTO input
+    const dtoInput = {
+      ...existingEvent.toObject(),
+      ...cleanedBody,
+    };
+    if (req.body.payment) {
+      dtoInput.payment = {
+        ...existingEvent.payment?.toObject?.(),
+        ...payment,
+      };
+    }
+    if (req.body.items) dtoInput.items = items;
+    if (req.body.catering) dtoInput.catering = catering;
+    if (req.body.extraExpenses !== "undefined")
+      dtoInput.extraExpenses = extraExpenses;
+
+    dtoInput.eventImages = eventImages;
+
+    // ✅ Transform via DTO
+    const updatedData = createEventDTO(dtoInput);
+    // console.log("updatedDatass", updatedData);
+
+    const event = existingEvent;
+    // ✅ merge updated data
+
+    Object.keys(updatedData).forEach((key) => {
+      event[key] = updatedData[key];
+    });
+
+    // Object.assign(existingEvent, updatedData);
+
+    await event.save();
+
+    res.status(200).json({
+      success: true,
+      data: event,
+    });
+  } catch (error) {
+    console.error("Update Event Error:", error.message);
+
+    res.status(500).json({
+      success: false,
+      message: "Something went wrong",
+      error: process.env.NODE_ENV === "development" ? error.message : undefined,
+    });
+  }
+};
+
+export const updateEventStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+
+    // ✅ Validate ObjectId
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid Event ID",
+      });
+    }
+
+    // ✅ Validate status
+    const allowedStatus = [
+      "enquiry",
+      "confirmed",
+      "highpriority",
+      "inprogress",
+      "completed",
+      "cancelled",
+    ];
+
+    if (!status || !allowedStatus.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid status value",
+      });
+    }
+
+    // 🔥 Update only status
+    const event = await Event.findByIdAndUpdate(id, { status }, { new: true });
+
+    if (!event) {
+      return res.status(404).json({
+        success: false,
+        message: "Event not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Status updated successfully",
+      data: event,
+    });
+  } catch (error) {
+    console.error("Update Status Error:", error.message);
+
+    res.status(500).json({
+      success: false,
+      message: "Something went wrong",
     });
   }
 };
 
 export const fetchEvent = async (req, res) => {
   try {
-    const { search = "", type = "event", limit = 100 } = req.query;
+    const {
+      search = "",
+      type = "customer",
+      limit = 100,
+      status = "",
+    } = req.query;
 
     // ✅ Limit protection (VERY IMPORTANT)
     const limits = Math.min(parseInt(limit) || 100, 500);
+
+    if (typeof search !== "string") {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid search" });
+    }
 
     let query = {};
 
@@ -128,25 +328,76 @@ export const fetchEvent = async (req, res) => {
       }
     }
 
+    // ✅ STATUS FILTER (🔥 MAIN PART)
+    if (status) {
+      const allowedStatuses = [
+        "enquiry",
+        "confirmed",
+        "highpriority",
+        "inprogress",
+        "completed",
+        "cancelled",
+      ];
+
+      const statusArray = status
+        .split(",")
+        .map((s) => s.trim()) // remove spaces
+        .filter(Boolean) // remove empty
+        .map((s) => s.toLowerCase()) // normalize
+        .filter((s) => allowedStatuses.includes(s)); // validate
+
+      if (statusArray.length > 0) {
+        query.status = { $in: [...new Set(statusArray)] }; // remove duplicates
+      }
+    }
+
     const today = new Date();
-    // const events = await Event.find(query).limit(limits).lean();
+    today.setUTCHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(today.getDate() + 1);
 
     const events = await Event.aggregate([
       { $match: query },
 
-      // ✅ Add priority field
       {
         $addFields: {
-          isUpcoming: { $cond: [{ $gte: ["$work_date", today] }, 1, 0] },
+          priority: {
+            $cond: [
+              {
+                $and: [
+                  { $gte: ["$work_date", today] },
+                  { $lt: ["$work_date", tomorrow] },
+                ],
+              },
+              3, // ✅ TODAY (highest)
+              {
+                $cond: [
+                  { $gt: ["$work_date", today] },
+                  2, // ✅ FUTURE
+                  1, // ✅ PAST
+                ],
+              },
+            ],
+          },
+
+          // for proper sorting inside groups
+          sortDate: {
+            $cond: [
+              { $lt: ["$work_date", today] },
+              { $multiply: [-1, { $toLong: "$work_date" }] }, // past → latest first
+              { $toLong: "$work_date" }, // today + future → nearest first
+            ],
+          },
         },
       },
 
       {
         $sort: {
-          isUpcoming: -1, // 🔥 upcoming first
-          work_date: 1, // 🔥 nearest date first
+          priority: -1, // ✅ TODAY → FUTURE → PAST
+          sortDate: 1, // ✅ correct ordering inside groups
         },
       },
+
       { $limit: limits },
     ]);
 
@@ -212,113 +463,6 @@ export const fetchSingleEvent = async (req, res) => {
   }
 };
 
-export const updateEvent = async (req, res) => {
-  try {
-    const { id } = req.params;
-    console.log("req.body", req.body);
-    // ✅ Validate ObjectId
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid Event ID",
-      });
-    }
-
-    // 🔥 Get existing event
-    const existingEvent = await Event.findById(id);
-
-    if (!existingEvent) {
-      return res.status(404).json({
-        success: false,
-        message: "Event not found",
-      });
-    }
-
-    let payment = {};
-    let items = [];
-    let existingImages = [];
-
-    //  ✅ Safe JSON parsing👉 Without nesting, everything becomes 500, which is wrong.
-    try {
-      payment = JSON.parse(req.body.payment || "{}");
-      items = JSON.parse(req.body.items || "[]");
-      existingImages = JSON.parse(req.body.existingImages || "[]");
-    } catch (error) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Invalid json format" });
-    }
-
-    // ✅ Validate payment
-    if (req.body.payment) {
-      const total = Number(payment.total);
-      const advance = Number(payment.advance);
-
-      if (isNaN(total) || isNaN(advance)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid payment values",
-        });
-      }
-    }
-
-    // 🔥 New uploaded images (if any)
-    const newImages = req.files?.map((file) => file.path) || [];
-
-    // ✅ Merge old + new images (optional logic)
-
-    const images =
-      newImages.length > 0 ? [...existingImages, ...newImages] : existingImages;
-
-    // ✅ Clean req.body (avoid empty overwrite)
-    const cleanedBody = {};
-    Object.keys(req.body).forEach((key) => {
-      const value = req.body[key];
-
-      if (value !== "" && value !== "null" && value !== "undefined") {
-        cleanedBody[key] = value;
-      }
-    });
-
-    // ✅ Prepare DTO input
-    const dtoInput = {
-      ...existingEvent.toObject(),
-      ...cleanedBody,
-
-      payment,
-      items,
-      images,
-    };
-
-    // ✅ Transform via DTO
-    const updatedData = createEventDTO(dtoInput);
-    console.log("updatedData", updatedData);
-
-    // ✅ Reuse payment logic (🔥 important)
-    updatedData.payment = calculatePayment(updatedData.payment || {});
-
-    // ✅ Update in DB
-    const updatedEvent = await Event.findByIdAndUpdate(id, updatedData, {
-      new: true,
-      runValidators: true,
-    });
-
-    res.status(200).json({
-      success: true,
-      data: updatedEvent,
-    });
-  } catch (error) {
-    console.error("Update Event Error:", error.message);
-    res.status(500).json({
-      success: false,
-      message:
-        process.env.NODE_ENV === "development"
-          ? error.message
-          : "Something went wrong",
-    });
-  }
-};
-
 // .lean() , pagination , input validation
 export const getAllEventImages = async (req, res) => {
   try {
@@ -327,7 +471,10 @@ export const getAllEventImages = async (req, res) => {
     const limit = Math.min(parseInt(req.query.limit) || 20, 100);
     const skip = (page - 1) * limit;
 
-    const events = await Event.find({}, "eventImages event_name work_date")
+    const events = await Event.find(
+      {},
+      "eventImages event_name work_date packup_date",
+    )
       .sort({ packup_date: -1 }) // latest first
       .skip(skip)
       .limit(limit)
@@ -339,9 +486,9 @@ export const getAllEventImages = async (req, res) => {
         eventId: event._id,
         event_name: event.event_name,
         work_date: event.work_date,
+        packup_date: event.packup_date,
       })),
     );
-    // console.log(images);
     res.status(200).json({
       success: true,
       message: "Event images fetched successfully",
@@ -421,7 +568,6 @@ export const deleteEventImage = async (req, res) => {
 export const deleteImagesByCategory = async (req, res) => {
   try {
     const { type } = req.body; // "completed" | "upcoming"
-    // console.log(type);
     if (!type) {
       return res.status(400).json({
         success: false,
@@ -434,21 +580,19 @@ export const deleteImagesByCategory = async (req, res) => {
     let filter = {};
 
     if (type === "completed") {
-      filter.work_date = { $lt: today };
+      filter.packup_date = { $lt: today };
     } else if (type === "upcoming") {
-      filter.work_date = { $gte: today };
+      filter.packup_date = { $gte: today };
     } else {
       return res.status(400).json({
         success: false,
         message: "Invalid type",
       });
     }
-    // console.log("filter", filter);
     // 🔥 Remove all images from matching events
     const result = await Event.updateMany(filter, {
       $set: { eventImages: [] },
     });
-    // console.log(result)
     return res.status(200).json({
       success: true,
       message: "All category images deleted",
@@ -467,7 +611,6 @@ export const deleteImagesByCategory = async (req, res) => {
 export const deleteEvent = async (req, res) => {
   try {
     const { id } = req.params;
-    console.log(id);
     const event = await Event.findByIdAndDelete(id);
 
     if (!event) {

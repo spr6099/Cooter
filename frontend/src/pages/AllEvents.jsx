@@ -47,7 +47,7 @@ const AllEvents = () => {
         limit,
       });
       // console.log(response);
-      setEvents(response.data.data);
+      setEvents(response?.data?.data || []);
       // if (response?.data?.success) {
       //   alert("fetch event successfully ✅");
       // }

@@ -8,6 +8,7 @@ import {
   fetchSingleEvent,
   getAllEventImages,
   updateEvent,
+  updateEventStatus,
 } from "../controller/eventController.js";
 import { upload } from "../middlewares/multer.js";
 import { verifyToken } from "../middlewares/verifyToken.js";
@@ -20,6 +21,7 @@ router.get("/", verifyToken, fetchEvent);
 // ✅ PUT
 router.delete("/deleteImagebycategory", verifyToken, deleteImagesByCategory);
 router.put("/:id/update", verifyToken, upload.array("images"), updateEvent);
+router.patch("/:id/status", verifyToken, updateEventStatus);
 
 router.delete("/:id/delete", verifyToken, deleteEvent);
 

@@ -6,12 +6,19 @@ import ItemList from "../components/ItemList";
 import { useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { localeDate } from "../utils/formatDate";
+import CateringTable from "../components/CateringTable";
+import { calculateTotal } from "../utils/calculateTotal";
+import { useItemForm } from "../hooks/useItemForm";
+import WorkItems from "../components/WorkItems";
+import StatusSelect from "../components/StatusSelect";
+import ExtraExpense from "../components/ExtraExpense";
 // -----i used
 // useCallback
 // React.memo
 
 const CreateEvent = () => {
   const [loading, setLoading] = useState(false);
+  const navigate = useNavigate();
   const [eventImages, setEventImages] = useState([]);
   const [previewImages, setPreviewImages] = useState([]); // preview URLs
   const [formData, setFormData] = useState({
@@ -24,19 +31,26 @@ const CreateEvent = () => {
     function_date: "",
     packup_date: "",
     work_description: "",
-    total_amount: "",
+    // total_amount: "",
     advance_amount: "",
+    status: "",
   });
-
   const [items, setItems] = useState([]);
-
-  const [item, setItem] = useState({
+  console.log({ ...items });
+  const { item, inputHandleChange, setItem } = useItemForm({
     name: "",
-    qty: "",
     description: "",
+    days: "",
+    qty: "",
+    rate: "",
+    total: "",
   });
 
-  const navigate = useNavigate();
+  const [extraExpenses, setExtraExpenses] = useState([
+    { title: "", description: "", amount: "" },
+  ]);
+
+  const [cateringData, setCateringData] = useState([]);
 
   useEffect(() => {
     const today = new Date().toISOString().split("T")[0];
@@ -58,6 +72,32 @@ const CreateEvent = () => {
     setItems((prev) => prev.filter((_, i) => i !== index));
   }, []);
 
+  const handleUpdate = (index, updatedItem) => {
+    const updatedList = [...items];
+    updatedList[index] = updatedItem;
+    setItems(updatedList);
+  };
+
+  // =====total=========
+  const itemsTotal = items.reduce((sum, item) => {
+    return sum + Number(item.total || 0);
+  }, 0);
+
+  const cateringTotal = cateringData.reduce((sum, catering) => {
+    const total =
+      catering.amountType === "perPerson"
+        ? Number(catering.amount || 0) * Number(catering.pax || 0)
+        : Number(catering.amount || 0);
+
+    return sum + total;
+  }, 0);
+
+  const extraTotal = extraExpenses.reduce((sum, exp) => {
+    return sum + Number(exp.amount || 0);
+  }, 0);
+  console.log("extratotal", extraTotal);
+  const grandTotal = itemsTotal + cateringTotal + extraTotal;
+  console.log("grandtotal", grandTotal);
   // ======== Image ==========
 
   const handleImageChange = (e) => {
@@ -94,16 +134,17 @@ const CreateEvent = () => {
       Object.keys(formData).forEach((key) => {
         data.append(key, formData[key]);
       });
-      data.append("items", JSON.stringify(items));
+
       // ✅ send payment as JSON string
       data.append(
         "payment",
         JSON.stringify({
-          total: formData.total_amount,
-          advance: formData.advance_amount,
+          advance: Number(formData.advance_amount),
         }),
       );
-
+      data.append("items", JSON.stringify(items));
+      data.append("catering", JSON.stringify(cateringData));
+      data.append("extraExpenses", JSON.stringify(extraExpenses));
       eventImages.forEach((file) => {
         data.append("images", file);
       });
@@ -115,8 +156,12 @@ const CreateEvent = () => {
         navigate("/events");
       }
     } catch (error) {
-      console.log("a", error.response.data.message);
-      const message = error.response?.data?.message || "Something went wrong";
+      console.log("Full error:", error.response);
+
+      const message =
+        error.response?.data?.error || // 🔥 dev error
+        error.response?.data?.message || // 🔥 fallback
+        "Something went wrong";
       alert(message);
     } finally {
       setLoading(false);
@@ -125,15 +170,30 @@ const CreateEvent = () => {
 
   return (
     <div className="min-h-screen bg-gray-100 p-3 md:p-6 flex justify-center">
-      <div className="w-full max-w-5xl bg-white rounded-2xl shadow-lg p-4 md:p-6 border">
+      <div className="w-full max-w-7xl bg-white rounded-2xl shadow-lg p-4 md:p-6 border">
         {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
-          <h2 className="text-xl font-semibold">Create Work</h2>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+          {/* LEFT SIDE */}
+          <div className="flex items-center gap-4">
+            <h2 className="text-xl font-semibold text-gray-800">Create Work</h2>
+
+            {/* STATUS */}
+            <div className="flex items-center gap-2">
+              <StatusSelect
+                value={formData.status}
+                onChange={(val) =>
+                  setFormData((prev) => ({ ...prev, status: val }))
+                }
+              />
+            </div>
+          </div>
+
+          {/* RIGHT SIDE BUTTON */}
           <button
             onClick={handleSubmit}
             disabled={loading}
-            className={`px-4 py-2 rounded text-white ${
-              loading ? "bg-gray-400" : "bg-blue-500"
+            className={`px-5 py-2 rounded-lg text-white font-semibold shadow-sm transition ${
+              loading ? "bg-gray-400" : "bg-blue-600 hover:bg-blue-700"
             }`}
           >
             {loading ? (
@@ -143,27 +203,13 @@ const CreateEvent = () => {
               </span>
             ) : (
               "Submit"
-            )}{" "}
+            )}
           </button>
         </div>
-
         {/* Customer Details */}
         <h3 className="text-gray-500 text-sm mb-2">Customer Details</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
-          <div>
-            <label className="text-red-400 text-xs font-bold">
-              customer name
-            </label>
-            <input
-              className="input"
-              placeholder="Customer Name"
-              type="text"
-              name="customer_name"
-              value={formData.customer_name}
-              onChange={handleChange}
-              required
-            />
-          </div>
+          {/* Event name */}
           <div>
             <label className="text-red-400 text-xs font-bold">event name</label>
             <input
@@ -173,6 +219,21 @@ const CreateEvent = () => {
               name="event_name"
               value={formData.event_name}
               onChange={handleChange}
+            />
+          </div>
+          {/* Customer */}
+          <div>
+            <label className="text-red-400 text-xs font-bold">
+              Customer name
+            </label>
+            <input
+              className="input"
+              placeholder="Customer Name"
+              type="text"
+              name="customer_name"
+              value={formData.customer_name}
+              onChange={handleChange}
+              required
             />
           </div>
           <div>
@@ -194,14 +255,13 @@ const CreateEvent = () => {
             <input
               className="input"
               type="Number"
-              placeholder="Contact"
+              placeholder="Enter 10 digit mobile number"
               name="contact_number"
               value={formData.contact_number}
               onChange={handleChange}
             />
           </div>
         </div>
-
         {/* Dates */}
         <h3 className="text-gray-500 text-sm mb-2">Dates</h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
@@ -244,7 +304,6 @@ const CreateEvent = () => {
             />
           </div>
         </div>
-
         {/* Description */}
         <h3 className="text-gray-500 text-sm mb-2">Work Description</h3>
         <textarea
@@ -254,6 +313,7 @@ const CreateEvent = () => {
           value={formData.work_description}
           onChange={handleChange}
         />
+        {/* Extra expense */}
 
         {/* Payment */}
         <h3 className="text-gray-500 text-sm mb-2">Payment</h3>
@@ -262,11 +322,9 @@ const CreateEvent = () => {
             <label className="text-gray-400 text-xs font-semibold">total</label>
             <input
               type="number"
-              className="input"
-              placeholder="Total Amount"
-              name="total_amount"
-              value={formData.total_amount}
-              onChange={handleChange}
+              className="input bg-gray-100"
+              value={grandTotal}
+              readOnly
             />
           </div>
           <div>
@@ -283,70 +341,24 @@ const CreateEvent = () => {
             />
           </div>
         </div>
-
         {/* Work Items */}
-        <h3 className="text-gray-500 text-sm mb-2">Work Items</h3>
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 mb-4 items-end ">
-          <div className="md:col-span-3">
-            <label className="text-gray-400 text-xs font-semibold">item</label>
-            <input
-              type="text"
-              className="input  w-full h-10 "
-              placeholder="Item Name"
-              value={item.name}
-              onChange={(e) => setItem({ ...item, name: e.target.value })}
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="text-gray-400 text-xs font-semibold">qty</label>
-            <input
-              type="number"
-              className="input  w-full h-10 "
-              placeholder="Qty"
-              value={item.qty}
-              onChange={(e) => setItem({ ...item, qty: e.target.value })}
-            />
-          </div>
-
-          <div className="md:col-span-5">
-            <label className="text-gray-400 text-xs font-semibold">
-              description
-            </label>
-            <input
-              type="text"
-              className="input w-full h-10  "
-              placeholder="Description"
-              value={item.description}
-              onChange={(e) =>
-                setItem({ ...item, description: e.target.value })
-              }
-            />
-          </div>
-
-          <div className=" md:col-span-2 flex">
-            <button
-              type="button"
-              onClick={handleAddItem}
-              className="w-full bg-green-600 hover:bg-green-700 text-white rounded-lg px-4 py-2 "
-            >
-              Add Item
-            </button>
-          </div>
-        </div>
-
-        {/* memoized Items List */}
-        <ItemList items={items} onRemove={handleRemove} />
+        <WorkItems
+          item={item}
+          setItem={setItem}
+          items={items}
+          handleAddItem={handleAddItem}
+          handleRemove={handleRemove}
+          handleUpdate={handleUpdate}
+          inputHandleChange={inputHandleChange}
+        />
         {/* Image Upload */}
         <h3 className="text-gray-500 text-sm mb-2">Images</h3>
-
         <input
           type="file"
           className="input mb-4"
           multiple
           onChange={handleImageChange}
         />
-
         {/* Preview Section */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
           {previewImages.map((src, index) => (
@@ -371,6 +383,11 @@ const CreateEvent = () => {
             </div>
           ))}
         </div>
+        {/* Food */}
+        <div className="mb-4">
+          <CateringTable onChange={setCateringData} />
+        </div>
+        <ExtraExpense expenses={extraExpenses} onChange={setExtraExpenses} />
       </div>
     </div>
   );

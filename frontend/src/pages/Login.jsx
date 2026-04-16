@@ -4,7 +4,8 @@ import { useAuth } from "../context/AuthContext";
 
 const Login = () => {
   const { login, isAuthenticated } = useAuth();
-  console.log(isAuthenticated);
+  const [loading, setLoading] = useState(false);
+  // console.log(isAuthenticated);
   const navigate = useNavigate();
   const [form, setForm] = useState({ email: "", password: "" });
 
@@ -16,6 +17,7 @@ const Login = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
+      // console.log(form)
       const res = await login(form);
       console.log(res.status);
       alert("login success");
@@ -25,6 +27,8 @@ const Login = () => {
     } catch (error) {
       console.log(error);
       alert(error?.message || "Login failed");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -55,9 +59,7 @@ const Login = () => {
             Submit
           </button>
 
-          <Link to="/password_change">
-            Click here for Change your password / pin
-          </Link>
+          <Link to="/forgot-password">forgot password</Link>
         </form>
       </div>
     </div>

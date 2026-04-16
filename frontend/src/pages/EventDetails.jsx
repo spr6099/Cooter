@@ -5,6 +5,12 @@ import {
   updateEventAPI,
 } from "../services/event_services";
 import { formatDate, localeDate } from "../utils/formatDate";
+import CateringTable from "../components/CateringTable";
+import WorkItems from "../components/WorkItems";
+import { useItemForm } from "../hooks/useItemForm";
+import StatusSelect from "../components/StatusSelect";
+import { statusMap } from "../helper/statusMap";
+import ExtraExpense from "../components/ExtraExpense";
 
 const InputField = ({
   label,
@@ -87,13 +93,55 @@ const EventDetails = () => {
   const [newImages, setNewImages] = useState([]);
   const [previewImages, setPreviewImages] = useState([]);
   const [loading, setLoading] = useState(false);
-  // ========== Date =================
-  // Sometimes toISOString() gives yesterday (due to UTC shift).
+  // console.log("local",localeDate)
+  // console.log("work",formatDate(event.work_date))
+  // =============== items ============
+  const [items, setItems] = useState([]);
+  // const [extraExpenses, setExtraExpenses] = useState([]);
+  const { item, inputHandleChange, setItem } = useItemForm({
+    name: "",
+    description: "",
+    days: "",
+    qty: "",
+    rate: "",
+    total: "",
+  });
+  console.log("events.advance", event?.payment.advance);
+  useEffect(() => {
+    if (event?.items) {
+      setItems(event.items);
+    }
+  }, [event]);
+
+  const handleAddItem = () => {
+    if (!item.name && !item.description) return;
+
+    setItems([...items, item]);
+
+    setItem({
+      name: "",
+      description: "",
+      qty: "",
+      days: "",
+      rate: "",
+      total: "",
+    });
+  };
+
+  const handleRemoveItem = (index) => {
+    setItems(items.filter((_, i) => i !== index));
+  };
+
+  const handleUpdateItem = (index, updatedItem) => {
+    const updated = [...items];
+    updated[index] = updatedItem;
+    setItems(updated);
+  };
 
   const fetchEvent = async () => {
     try {
       const res = await fetchSingleEventAPI(id);
-      console.log(res);
+      console.log(res.data);
       setEvent(res?.data); // adjust if needed → res.data.data
     } catch (error) {
       console.log(error);
@@ -121,15 +169,22 @@ const EventDetails = () => {
     setNewImages(updatedFiles);
     setPreviewImages(updatedPreview);
   };
-
+  // console.log(JSON.stringify(event.catering));
   const handleUpdate = async () => {
     try {
+      console.log("event,extraexpenses", event.extraExpenses);
       setLoading(true);
       const formData = new FormData();
 
       // append text fields
       Object.keys(event).forEach((key) => {
-        if (key !== "eventImages" && key !== "items" && key !== "payment") {
+        if (
+          key !== "eventImages" &&
+          key !== "items" &&
+          key !== "payment" &&
+          key !== "catering" &&
+          key !== "extraExpenses"
+        ) {
           formData.append(key, event[key]);
         }
       });
@@ -138,6 +193,8 @@ const EventDetails = () => {
       formData.append("payment", JSON.stringify(event.payment)); // ✅
       // items
       formData.append("items", JSON.stringify(event.items));
+      formData.append("catering", JSON.stringify(event.catering));
+      formData.append("extraExpenses", JSON.stringify(event.extraExpenses));
 
       // existing images (after delete)
       formData.append("existingImages", JSON.stringify(event.eventImages));
@@ -156,8 +213,12 @@ const EventDetails = () => {
       setNewImages([]);
       setPreviewImages([]);
     } catch (error) {
-      console.log(error.response.data.message);
-      const message = error.response?.data?.message || "Something went wrong";
+      console.log(error.response);
+
+      const message =
+        error.response?.data?.error ||
+        error.response?.data?.message ||
+        "Something went wrong";
       alert(message);
     } finally {
       setLoading(false);
@@ -175,45 +236,81 @@ const EventDetails = () => {
       {/* CONTAINER */}
       <div className="max-w-6xl mx-auto space-y-6">
         {/* HEADER */}
-        <div className="bg-white p-5 rounded-xl shadow-sm border flex justify-between items-center">
-          {isEdit ? (
-            <input
-              className="text-2xl font-bold border rounded-lg px-3 py-2 w-full max-w-md focus:ring-2 focus:ring-blue-500 uppercase"
-              value={event.event_name}
-              onChange={(e) =>
-                setEvent({ ...event, event_name: e.target.value })
-              }
-            />
-          ) : (
-            <h2 className="text-2xl font-bold text-gray-800 uppercase">
-              {event.event_name}
-            </h2>
-          )}
+        <div className=" p-5 rounded-xl shadow-sm border dark:border-gray-700">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            {/* LEFT: Event Title */}
+            <div className="flex-1">
+              {isEdit ? (
+                <input
+                  className="text-2xl font-bold border rounded-lg px-3 py-2 w-full max-w-md focus:ring-2 focus:ring-blue-500 uppercase bg-transparent"
+                  value={event.event_name}
+                  onChange={(e) =>
+                    setEvent({ ...event, event_name: e.target.value })
+                  }
+                />
+              ) : (
+                <h2
+                  className="text-2xl font-bold text-gray-800  uppercase border
+        +"
+                >
+                  {event.event_name || "Event Name"}
+                </h2>
+              )}
+            </div>
 
-          <div className="flex gap-2 ml-4">
-            <button
-              onClick={() => setIsEdit(!isEdit)}
-              className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white"
-            >
-              {isEdit ? "Cancel" : "Edit"}
-            </button>
+            {/* CENTER: Status */}
+            <div className="flex items-center gap-3 bg-gray-50 dark:bg-gray-700 px-4 py-3 rounded-lg border dark:border-gray-600">
+              <span className="text-xs text-gray-500 dark:text-gray-300">
+                Status:
+              </span>
 
-            {isEdit && (
+              {isEdit ? (
+                <StatusSelect
+                  value={event.status}
+                  onChange={(val) =>
+                    setEvent((prev) => ({
+                      ...prev,
+                      status: val,
+                    }))
+                  }
+                />
+              ) : (
+                <span
+                  className={`px-3 py-1 rounded-full text-xs font-medium ${
+                    statusMap[event.status]?.className
+                  }`}
+                >
+                  {statusMap[event.status]?.label || event.status}
+                </span>
+              )}
+            </div>
+
+            {/* RIGHT: Actions */}
+            <div className="flex gap-2 justify-end">
               <button
-                onClick={handleUpdate}
-                disabled={loading}
-                className="px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white flex items-center gap-2"
+                onClick={() => setIsEdit(!isEdit)}
+                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition"
               >
-                {loading ? (
-                  <>
-                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                    Saving...
-                  </>
-                ) : (
-                  "Save"
-                )}
+                {isEdit ? "Cancel" : "Edit"}
               </button>
-            )}
+
+              {isEdit && (
+                <button
+                  onClick={handleUpdate}
+                  disabled={loading}
+                  className="px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white text-sm font-medium flex items-center gap-2 transition"
+                >
+                  {loading ? (
+                    <>
+                      <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                      Saving...
+                    </>
+                  ) : (
+                    "Save"
+                  )}
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -252,44 +349,6 @@ const EventDetails = () => {
           </div>
         </div>
 
-        {/* Status */}
-        <div className="bg-white p-5 rounded-xl shadow-sm border">
-          <h3 className="font-semibold text-gray-700 mb-4">Event Status</h3>
-
-          <div>
-            <p className="text-xs text-gray-500 mb-1">Status</p>
-
-            {isEdit ? (
-              <select
-                className="w-full md:w-48 border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
-                value={event.status}
-                onChange={(e) =>
-                  setEvent({
-                    ...event,
-                    status: e.target.value,
-                  })
-                }
-              >
-                <option value="pending">Pending</option>
-                <option value="confirmed">Confirmed</option>
-                <option value="completed">Completed</option>
-              </select>
-            ) : (
-              <span
-                className={`inline-block px-3 py-1 rounded-full text-xs font-medium ${
-                  event.status === "completed"
-                    ? "bg-gray-200 text-gray-700"
-                    : event.status === "confirmed"
-                      ? "bg-green-100 text-green-600"
-                      : "bg-yellow-100 text-yellow-600"
-                }`}
-              >
-                {event.status}
-              </span>
-            )}
-          </div>
-        </div>
-
         {/* DATES */}
         <div className="bg-white p-5 rounded-xl shadow-sm border">
           <h3 className="font-semibold text-gray-700 mb-4">Timeline</h3>
@@ -305,10 +364,10 @@ const EventDetails = () => {
             />
             <DateField
               label="Function"
-              min={event.work_date || localeDate}
               value={event.function_date}
               isEdit={isEdit}
               onChange={(val) => setEvent({ ...event, function_date: val })}
+              min={localeDate}
             />
             <DateField
               label="Packup"
@@ -366,106 +425,54 @@ const EventDetails = () => {
         </div>
 
         {/* ITEMS */}
-        <div className="bg-white p-5 rounded-xl shadow-sm border">
-          <h3 className="font-semibold text-gray-700 mb-4">Items</h3>
 
-          {isEdit && (
-            <button
-              type="button"
-              onClick={() => {
-                const hasEmptyItem = event?.items?.some(
-                  (item) => !item.name?.trim() && !item.description?.trim(),
-                );
+        <WorkItems
+          item={item}
+          setItem={setItem}
+          items={items}
+          handleAddItem={handleAddItem}
+          handleRemove={handleRemoveItem}
+          handleUpdate={handleUpdateItem}
+          inputHandleChange={inputHandleChange}
+        />
 
-                if (hasEmptyItem) return; // 🚫 prevent adding
+        {/* CATERING */}
+        {/* <div className="bg-white p-5 rounded-xl shadow-sm border">
+          <h3 className="font-semibold text-gray-700 mb-4">Catering</h3>
 
-                setEvent({
-                  ...event,
-                  items: [
-                    { name: "", qty: 0, description: "" },
-                    ...event.items,
-                  ],
-                });
-              }}
-              className="mb-3 px-3 py-1 bg-gray-200 hover:bg-gray-300 rounded"
-            >
-              + Add Item
-            </button>
+          {isEdit ? (
+            <CateringTable
+              value={event.catering || []}
+              onChange={(updated) => setEvent({ ...event, catering: updated })}
+            />
+          ) : (
+            <div className="space-y-4">
+              {event?.catering?.map((cat, i) => (
+                <div key={i} className="border p-4 rounded-lg">
+                  <p className="font-semibold">{cat.title}</p>
+                  <p>Pax: {cat.pax}</p>
+                  <p>Amount: ₹{cat.amount}</p>
+
+                  {cat.menus.map((menu, j) => (
+                    <div key={j} className="ml-3 mt-2">
+                      <p className="font-medium">{menu.type}</p>
+                      <ul className="list-disc ml-5">
+                        {menu.items.map((item, k) => (
+                          <li key={k}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
           )}
+        </div> */}
 
-          <div className="space-y-2">
-            {event.items.map((item, i) => (
-              <div key={i} className="border p-3 rounded mb-2">
-                {isEdit ? (
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
-                    {/* NAME */}
-                    <div className="md:col-span-3">
-                      <label className="text-xs">item</label>
-                      <input
-                        className="input "
-                        value={item.name}
-                        onChange={(e) => {
-                          const updated = [...event.items];
-                          updated[i].name = e.target.value;
-                          setEvent({ ...event, items: updated });
-                        }}
-                      />
-                    </div>
-
-                    {/* QTY */}
-                    <div className="md:col-span-2">
-                      <label className="text-xs">qty</label>
-
-                      <input
-                        type="number"
-                        className="input "
-                        value={item.qty}
-                        onChange={(e) => {
-                          const updated = [...event.items];
-                          updated[i].qty = Number(e.target.value);
-                          setEvent({ ...event, items: updated });
-                        }}
-                      />
-                    </div>
-
-                    {/* DESCRIPTION */}
-                    <div className="md:col-span-5">
-                      <label className="text-xs">description</label>
-
-                      <input
-                        className="input "
-                        value={item.description}
-                        onChange={(e) => {
-                          const updated = [...event.items];
-                          updated[i].description = e.target.value;
-                          setEvent({ ...event, items: updated });
-                        }}
-                      />
-                    </div>
-
-                    {/* REMOVE */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const updated = event.items.filter(
-                          (_, index) => index !== i,
-                        );
-                        setEvent({ ...event, items: updated });
-                      }}
-                      className="text-red-500 text-sm md:col-span-2"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ) : (
-                  <p className="text-sm">
-                    {item.name} ({item.qty}) - {item.description}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
+        <CateringTable
+          value={event.catering || []}
+          onChange={(updated) => setEvent({ ...event, catering: updated })}
+        />
 
         {/* IMAGES */}
         <div className="bg-white p-5 rounded-xl shadow-sm border">
@@ -542,6 +549,11 @@ const EventDetails = () => {
             />
           </div>
         )}
+
+        <ExtraExpense
+          expenses={event.extraExpenses || []}
+          onChange={(updated) => setEvent({ ...event, extraExpenses: updated })}
+        />
       </div>
     </div>
   );

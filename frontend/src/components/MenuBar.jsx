@@ -1,10 +1,11 @@
-import React from "react";
+import React, { useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 const MenuBar = () => {
   const { logout, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const handleLogout = async () => {
     try {
@@ -19,87 +20,106 @@ const MenuBar = () => {
   };
 
   const linkClass =
-    "px-4 py-2 rounded-lg transition-all duration-200 hover:bg-white/20";
+    "block md:inline px-4 py-2 rounded-lg transition hover:bg-white/20";
 
   const activeClass = "bg-white text-blue-600 shadow";
 
+  const navLinks = [
+    { to: "/dashboard", label: "Dashboard" },
+    { to: "/create", label: "Create Event" },
+    { to: "/events", label: "Events" },
+    { to: "/event_images", label: "Images" },
+    { to: "/report", label: "Report" },
+    { to: "/invoice", label: "Invoice/Bill" },
+  ];
+
   return (
-    <div className="backdrop-blur-md bg-blue-600/90 text-white px-6 py-3 shadow-md sticky top-0 z-50">
+    <div className="backdrop-blur-md bg-blue-600/90 text-white px-4 md:px-6 py-3 shadow-md sticky top-0 z-50">
+      
       <div className="flex justify-between items-center">
-        {/* LEFT MENU */}
-        <div className="flex gap-2 font-medium">
-          <NavLink
-            to="/dashboard"
-            className={({ isActive }) =>
-              `${linkClass} ${isActive ? activeClass : ""}`
-            }
-          >
-            Dashboard
-          </NavLink>
+        
+        {/* LOGO / TITLE */}
+        <h1 className="font-semibold text-lg">Event App</h1>
 
-          <NavLink
-            to="/create"
-            className={({ isActive }) =>
-              `${linkClass} ${isActive ? activeClass : ""}`
-            }
-          >
-            Create Event
-          </NavLink>
+        {/* HAMBURGER (MOBILE) */}
+        <button
+          className="md:hidden text-2xl"
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
+          ☰
+        </button>
 
-          <NavLink
-            to="/events"
-            className={({ isActive }) =>
-              `${linkClass} ${isActive ? activeClass : ""}`
-            }
-          >
-            Events
-          </NavLink>
-
-          <NavLink
-            to="/event_images"
-            className={({ isActive }) =>
-              `${linkClass} ${isActive ? activeClass : ""}`
-            }
-          >
-            Images
-          </NavLink>
-          <NavLink
-            to="/report"
-            className={({ isActive }) =>
-              `${linkClass} ${isActive ? activeClass : ""}`
-            }
-          >
-            Report
-          </NavLink>
-          <NavLink
-            to="/invoice"
-            className={({ isActive }) =>
-              `${linkClass} ${isActive ? activeClass : ""}`
-            }
-          >
-            Invoice/Bill
-          </NavLink>
+        {/* DESKTOP MENU */}
+        <div className="hidden md:flex gap-2 font-medium">
+          {navLinks.map((link) => (
+            <NavLink
+              key={link.to}
+              to={link.to}
+              className={({ isActive }) =>
+                `${linkClass} ${isActive ? activeClass : ""}`
+              }
+            >
+              {link.label}
+            </NavLink>
+          ))}
         </div>
 
-        {/* RIGHT MENU */}
-        <div className="flex gap-2 items-center">
+        {/* RIGHT MENU (DESKTOP) */}
+        <div className="hidden md:flex gap-2 items-center">
           {!isAuthenticated ? (
             <NavLink
               to="/login"
-              className="px-4 py-2 bg-white text-blue-600 rounded-lg font-semibold hover:bg-gray-100 transition"
+              className="px-4 py-2 bg-white text-blue-600 rounded-lg font-semibold"
             >
               Login
             </NavLink>
           ) : (
             <button
               onClick={handleLogout}
-              className="px-4 py-2 bg-black/20 hover:bg-black/30 rounded-lg transition"
+              className="px-4 py-2 bg-black/20 hover:bg-black/30 rounded-lg"
             >
               Logout
             </button>
           )}
         </div>
       </div>
+
+      {/* MOBILE MENU */}
+      {menuOpen && (
+        <div className="md:hidden mt-3 space-y-2 bg-white/10 p-3 rounded-lg">
+          
+          {navLinks.map((link) => (
+            <NavLink
+              key={link.to}
+              to={link.to}
+              onClick={() => setMenuOpen(false)}
+              className={({ isActive }) =>
+                `${linkClass} ${isActive ? activeClass : ""}`
+              }
+            >
+              {link.label}
+            </NavLink>
+          ))}
+
+          <div className="pt-2 border-t border-white/20">
+            {!isAuthenticated ? (
+              <NavLink
+                to="/login"
+                className="block px-4 py-2 bg-white text-blue-600 rounded-lg text-center"
+              >
+                Login
+              </NavLink>
+            ) : (
+              <button
+                onClick={handleLogout}
+                className="w-full px-4 py-2 bg-black/20 rounded-lg"
+              >
+                Logout
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
