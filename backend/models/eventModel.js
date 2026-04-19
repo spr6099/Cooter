@@ -82,11 +82,11 @@ export const eventSchema = new mongoose.Schema(
       index: true,
     },
     address: { type: String, trim: true },
-    contact_number: {
-      type: String,
-      trim: true,
-      match: [/^\d{10,}$/, "Enter valid number (min 10 digits)"],
-    },
+  contact_number: {
+  type: String,
+  trim: true,
+  match: [/^\+?\d{10,}$/, "Enter valid number (min 10 digits, optional +)"],
+},
 
     // 📅 Dates
     booking_date: { type: Date, required: true },
