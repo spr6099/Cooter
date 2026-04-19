@@ -85,7 +85,7 @@ export const eventSchema = new mongoose.Schema(
     contact_number: {
       type: String,
       trim: true,
-      match: /^[0-9]{10}$/, // Indian number validation
+      match: [/^\d{10,}$/, "Enter valid number (min 10 digits)"],
     },
 
     // 📅 Dates
