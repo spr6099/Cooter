@@ -14,13 +14,42 @@ const itemSchema = new mongoose.Schema(
   },
   { _id: false },
 );
+// const cateringSchema = new mongoose.Schema(
+//   {
+//     title: { type: String, trim: true },
+//     pax: { type: Number, min: 0, default: 0 },
+//     staff: { type: Number, min: 0, default: 0 },
+//     amount: { type: Number, min: 0, default: 0 },
+//     amountType: {
+//       type: String,
+//       enum: ["total", "perPerson"],
+//       default: "total",
+//     },
+//     serving: { type: String, trim: true },
+//     customServing: { type: String, trim: true },
+
+//     description: { type: String, trim: true, maxlength: 500 },
+
+//     menus: {
+//       type: [
+//         {
+//           type: { type: String, trim: true },
+//           items: [{ type: String, trim: true }],
+//         },
+//       ],
+//       default: [],
+//     },
+//   },
+//   { _id: false },
+// );
+
 const cateringSchema = new mongoose.Schema(
   {
     title: { type: String, trim: true },
     pax: { type: Number, min: 0, default: 0 },
     staff: { type: Number, min: 0, default: 0 },
-
     amount: { type: Number, min: 0, default: 0 },
+    total: { type: Number },
     amountType: {
       type: String,
       enum: ["total", "perPerson"],
@@ -82,11 +111,11 @@ export const eventSchema = new mongoose.Schema(
       index: true,
     },
     address: { type: String, trim: true },
-  contact_number: {
-  type: String,
-  trim: true,
-  match: [/^\+?\d{10,}$/, "Enter valid number (min 10 digits, optional +)"],
-},
+    contact_number: {
+      type: String,
+      trim: true,
+      match: [/^\+?\d{10,}$/, "Enter valid number (min 10 digits, optional +)"],
+    },
 
     // 📅 Dates
     booking_date: { type: Date, required: true },
@@ -119,8 +148,9 @@ export const eventSchema = new mongoose.Schema(
     items: { type: [itemSchema], default: [] },
 
     catering: { type: [cateringSchema], default: [] },
-
+    cateringTotal: { type: Number, default: 0 },
     extraExpenses: { type: [extraExpenseSchema], default: [] },
+    total: { type: Number, default: 0 },
     // 🔥 Optional but useful
     status: {
       type: String,
